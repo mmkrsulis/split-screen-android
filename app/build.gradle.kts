@@ -17,7 +17,30 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
-    buildTypes { release { isMinifyEnabled = false; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
+    signingConfigs {
+        create("release") {
+            storeFile = providers.gradleProperty("SPLITSCREEN_STORE_FILE").orNull?.let { file(it) }
+            storePassword = providers.gradleProperty("SPLITSCREEN_STORE_PASSWORD").orNull
+            keyAlias = providers.gradleProperty("SPLITSCREEN_KEY_ALIAS").orNull
+            keyPassword = providers.gradleProperty("SPLITSCREEN_KEY_PASSWORD").orNull
+        }
+    }
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = false
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
