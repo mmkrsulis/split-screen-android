@@ -3,6 +3,8 @@ package io.github.mmkrsulis.splitscreenandroid.ui
 
 import android.content.ClipData
 import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -10,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,6 +25,11 @@ import androidx.core.view.WindowCompat
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -154,11 +162,40 @@ private fun resultText(result: LaunchResult) = when (result) {
     is LaunchResult.Failed -> result.message
 }
 
+private fun appIcon(context: Context, packageName: String): Drawable? = try {
+    context.packageManager.getApplicationIcon(packageName)
+} catch (_: PackageManager.NameNotFoundException) {
+    null
+}
+
+@Composable
+private fun rememberDrawablePainter(drawable: Drawable?): Painter = remember(drawable) {
+    object : Painter() {
+        override val intrinsicSize: Size
+            get() = Size(drawable?.intrinsicWidth?.toFloat() ?: 0f, drawable?.intrinsicHeight?.toFloat() ?: 0f)
+
+        override fun DrawScope.onDraw() {
+            val icon = drawable ?: return
+            drawIntoCanvas { canvas ->
+                icon.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                icon.draw(canvas.nativeCanvas)
+            }
+        }
+    }
+}
+
 @Composable
 private fun PairCard(pair: AppPair, onEdit: () -> Unit, onFavorite: () -> Unit, onDelete: () -> Unit, onShortcut: () -> Unit, onLaunch: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val iconA = remember(pair.appA.packageName) { appIcon(context, pair.appA.packageName) }
+    val iconB = remember(pair.appB.packageName) { appIcon(context, pair.appB.packageName) }
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Image(rememberDrawablePainter(iconA), contentDescription = pair.appA.label, Modifier.size(36.dp))
+                Image(rememberDrawablePainter(iconB), contentDescription = pair.appB.label, Modifier.size(36.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(pair.name, style = MaterialTheme.typography.titleMedium)
                 Text("${pair.appA.label} + ${pair.appB.label}")
