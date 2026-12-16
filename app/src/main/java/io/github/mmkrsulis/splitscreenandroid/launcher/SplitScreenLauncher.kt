@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import kotlinx.coroutines.delay
 import io.github.mmkrsulis.splitscreenandroid.model.AppPair
 import io.github.mmkrsulis.splitscreenandroid.model.AppTarget
 
@@ -20,7 +21,7 @@ sealed interface LaunchResult {
 
 interface SplitScreenLauncher { suspend fun launch(pair: AppPair): LaunchResult }
 
-internal fun launchSequentially(first: () -> Unit, second: () -> Unit): LaunchResult {
+internal suspend fun launchSequentially(first: () -> Unit, second: () -> Unit): LaunchResult {
     try {
         first()
     } catch (error: SecurityException) {
@@ -30,6 +31,8 @@ internal fun launchSequentially(first: () -> Unit, second: () -> Unit): LaunchRe
     } catch (error: RuntimeException) {
         return LaunchResult.Failed(error.message ?: "First app launch failed")
     }
+    // Give the first activity time to be resumed before placing the second one adjacent.
+    delay(800)
     return try {
         second()
         LaunchResult.PartialSuccess("Both app launches were requested. Android and each app decide whether split screen is entered.")
@@ -46,21 +49,25 @@ class NativeSplitScreenLauncher(private val context: Context) : SplitScreenLaunc
         if (pair.appA.packageName == pair.appB.packageName) {
             return LaunchResult.Unsupported("Choose apps from different packages")
         }
-        val first = explicit(pair.appA) ?: return LaunchResult.AppUnavailable(pair.appA.label)
-        val second = explicit(pair.appB) ?: return LaunchResult.AppUnavailable(pair.appB.label)
+        val first = explicit(pair.appA, adjacent = false)
+            ?: return LaunchResult.AppUnavailable(pair.appA.label)
+        val second = explicit(pair.appB, adjacent = true)
+            ?: return LaunchResult.AppUnavailable(pair.appB.label)
         return launchSequentially(
             first = { context.startActivity(first) },
             second = { context.startActivity(second) },
         )
     }
 
-    private fun explicit(target: AppTarget): Intent? {
+    private fun explicit(target: AppTarget, adjacent: Boolean): Intent? {
         val component = ComponentName.unflattenFromString(target.componentName) ?: return null
         if (component.packageName != target.packageName) return null
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            (if (adjacent) Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT else 0)
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(component)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+            .addFlags(flags)
         return intent.takeIf {
             context.packageManager.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY) != null
         }
